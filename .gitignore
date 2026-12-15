@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.webm
+*.srt
+*.vtt
+*.bin
+.env.*
+.DS_Store
