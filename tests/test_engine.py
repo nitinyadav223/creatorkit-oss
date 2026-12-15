@@ -107,3 +107,22 @@ class Editing(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.output(0, 1, language="hi")
         self.assertEqual(before, set(self.folder.iterdir()))
+
+    def test_captions_end_with_video(self):
+        from engine import write_captions
+
+        path = self.folder / "transcript.mp4"
+        write_captions(
+            path,
+            [
+                {"text": " नमस्ते & welcome", "offsets": {"from": 123, "to": 7000}},
+                {"text": "extra", "offsets": {"from": 6100, "to": 7200}},
+            ],
+            6,
+        )
+        srt = path.with_suffix(".srt").read_text()
+        vtt = path.with_suffix(".vtt").read_text()
+        self.assertIn("00:00:00,123 --> 00:00:06,000", srt)
+        self.assertIn("00:00:06.000", vtt)
+        self.assertIn("नमस्ते &amp; welcome", vtt)
+        self.assertNotIn("extra", srt + vtt)

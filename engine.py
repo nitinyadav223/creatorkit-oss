@@ -232,10 +232,10 @@ def export(edit, folder, stop=None, progress=lambda n: None):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         video = Path(tmp) / "render.mp4"
         encode(edit, ranges(edit, stop), video, stop, progress)
-        probe(video)
+        rendered = probe(video)
         if edit.language:
             progress(92)
-            captions(video, edit, stop)
+            captions(video, edit, stop, rendered.duration)
         files = [video] + (
             [video.with_suffix(s) for s in (".srt", ".vtt")] if edit.language else []
         )
@@ -254,7 +254,7 @@ def export(edit, folder, stop=None, progress=lambda n: None):
         raise FileExistsError("Choose another output folder")
 
 
-def captions(video, edit, stop):
+def captions(video, edit, stop, duration):
     import shutil
     import sys
 
@@ -291,16 +291,48 @@ def captions(video, edit, stop):
         str(wave),
         "-l",
         edit.language,
-        "-osrt",
-        "-ovtt",
+        "-oj",
         "-of",
         str(video.with_suffix("")),
     ]
     if edit.language == "auto":
         args += ["--prompt", "नमस्ते, welcome back. आज हम video editing सीखेंगे।"]
     run(args, stop)
-    for suffix in (".srt", ".vtt"):
-        if "-->" not in video.with_suffix(suffix).read_text(encoding="utf8"):
-            raise ValueError(
-                "No speech detected. Try another language or turn captions off."
-            )
+    transcript = json.loads(video.with_suffix(".json").read_text(encoding="utf8"))
+    write_captions(video, transcript["transcription"], duration)
+
+
+def timestamp(ms, separator):
+    seconds, ms = divmod(ms, 1000)
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours:02}:{minutes:02}:{seconds:02}{separator}{ms:03}"
+
+
+def write_captions(video, segments, duration):
+    """Whisper may predict beyond the end of the last audio window."""
+    import html
+
+    srt = []
+    vtt = ["WEBVTT"]
+    for segment in segments:
+        offsets = segment["offsets"]
+        a = max(0, offsets["from"])
+        b = min(int(duration * 1000), offsets["to"])
+        text = " ".join(segment["text"].split())
+        if b <= a or not text:
+            continue
+        srt.append(
+            f"{len(srt) + 1}\n{timestamp(a, ',')} --> {timestamp(b, ',')}\n{text}"
+        )
+        vtt.append(
+            f"{timestamp(a, '.')} --> {timestamp(b, '.')}\n{html.escape(text, quote=False)}"
+        )
+    if not srt:
+        raise ValueError(
+            "No speech detected. Try another language or turn captions off."
+        )
+    for suffix, lines in [(".srt", srt), (".vtt", vtt)]:
+        video.with_suffix(suffix).write_text(
+            "\n\n".join(lines) + "\n\n", encoding="utf8"
+        )
