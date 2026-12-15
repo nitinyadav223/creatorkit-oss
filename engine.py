@@ -158,11 +158,11 @@ def ranges(edit, stop):
             if x < y:
                 spans = [
                     part
-                    for l, h in spans
-                    for part in [(l, min(h, x)), (max(l, y), h)]
+                    for begin, h in spans
+                    for part in [(begin, min(h, x)), (max(begin, y), h)]
                     if part[1] - part[0] > 0.01
                 ]
-    spans = [(l, h) for l, h in spans if h - l > 0.01]
+    spans = [(begin, h) for begin, h in spans if h - begin > 0.01]
     if not spans:
         raise ValueError("No content left after cuts")
     return spans
